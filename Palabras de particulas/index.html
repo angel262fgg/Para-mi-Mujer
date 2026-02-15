@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Para Genesis</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden}
+body{
+  background:
+    radial-gradient(1200px 800px at 30% 20%, #2a0d2b, transparent 60%),
+    radial-gradient(900px 700px at 70% 80%, #12071e, transparent 60%),
+    linear-gradient(#04020a,#090414);
+}
+canvas{position:fixed;inset:0;display:block}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<script>
+const canvas=document.getElementById("c");
+const ctx=canvas.getContext("2d");
+
+let W=innerWidth;
+let H=innerHeight;
+canvas.width=W;
+canvas.height=H;
+
+let CX=W/2;
+let CY=H/2;
+
+const HEART_COUNT=900;
+const TEXT_COUNT=2000; // más partículas para letras grandes
+
+let particles=[];
+let heartTargets=[];
+let textTargets=[];
+let hold=false;
+let morph=0;
+
+const phrases=[ "Esto es", "para mi","Reina hermosa","Preciosa","Encantadora","Brillante","inteligente","Linda","Bella","Ya dije preciosa?","Y perfecta", "Admirable reina", "GENESIS","MI REINA","TE AMO","MI PRINCESA", "La mujer que amo", "Eres todo para mi...", "Mejoremos juntos...", "Gracias por todo...", "Te extraño tanto..", "Ya quiero verte..", "Ya quiero abraarte..", "Quiero sentirte", "Quiero estar contigo", "No te vayas de mi vida...", "Quedate por siempre junto a mi..", "Cuidemonos", "Sanemos", "Te amo con todo mi ser y alma...","Esto no es por obligacion","Sino porque te amo y..", "me nace del corazon..","Amarte sin razon","Ni condicion","Eres mi mayor bendicion","En un mundo lleno de envidia y dolor..."];
+let phraseIndex=0;
+
+/* ================= HEART ================= */
+
+function heartPoint(t){
+  const x=16*Math.pow(Math.sin(t),3);
+  const y=13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t);
+  return{x,y};
+}
+
+function buildHeart(){
+  heartTargets=[];
+  const scale=Math.min(W,H)*0.02;
+  for(let i=0;i<HEART_COUNT;i++){
+    const t=(i/HEART_COUNT)*Math.PI*2;
+    const p=heartPoint(t);
+    heartTargets.push({
+      x:CX+p.x*scale,
+      y:CY-p.y*scale
+    });
+  }
+}
+
+/* ================= TEXTO AUTO WRAP ================= */
+
+function buildText(text){
+
+  const off=document.createElement("canvas");
+  const octx=off.getContext("2d",{willReadFrequently:true});
+
+  off.width=2000;
+  off.height=1000;
+
+  let fontSize=300;
+  octx.font=`900 ${fontSize}px Arial`;
+
+  // Auto-wrap
+  const words=text.split(" ");
+  let lines=[];
+  let currentLine="";
+
+  const maxWidth=1600;
+
+  for(let w of words){
+    let testLine=currentLine+w+" ";
+    let width=octx.measureText(testLine).width;
+    if(width>maxWidth && currentLine!==""){
+      lines.push(currentLine.trim());
+      currentLine=w+" ";
+    }else{
+      currentLine=testLine;
+    }
+  }
+  lines.push(currentLine.trim());
+
+  // Ajustar tamaño si muchas líneas
+  if(lines.length>1){
+    fontSize=260;
+  }
+
+  octx.font=`900 ${fontSize}px Arial`;
+  octx.fillStyle="white";
+  octx.textAlign="center";
+  octx.textBaseline="middle";
+
+  const lineHeight=fontSize*1.2;
+  const startY=off.height/2 - (lines.length-1)*lineHeight/2;
+
+  lines.forEach((line,i)=>{
+    octx.fillText(line,off.width/2,startY+i*lineHeight);
+  });
+
+  const data=octx.getImageData(0,0,off.width,off.height).data;
+  const pts=[];
+
+  // Muestreo aleatorio uniforme (no grid)
+  while(pts.length<TEXT_COUNT){
+    const x=Math.floor(Math.random()*off.width);
+    const y=Math.floor(Math.random()*off.height);
+    if(data[(y*off.width+x)*4+3]>200){
+      pts.push({x,y});
+    }
+  }
+
+  const scale=Math.min(W*0.85/off.width,H*0.75/off.height);
+
+  textTargets=pts.map(p=>({
+    x:CX+(p.x-off.width/2)*scale,
+    y:CY+(p.y-off.height/2)*scale
+  }));
+}
+
+/* ================= PARTICULAS ================= */
+
+for(let i=0;i<TEXT_COUNT;i++){
+  particles.push({
+    x:Math.random()*W,
+    y:Math.random()*H,
+    vx:0,
+    vy:0,
+    angle:Math.random()*Math.PI*2
+  });
+}
+
+buildHeart();
+buildText(phrases[0]);
+
+addEventListener("pointerdown",()=>{
+  hold=true;
+  phraseIndex=(phraseIndex+1)%phrases.length;
+  buildText(phrases[phraseIndex]);
+});
+
+addEventListener("pointerup",()=>hold=false);
+
+/* ================= LOOP ================= */
+
+function loop(now){
+
+  ctx.clearRect(0,0,W,H);
+
+  morph+=((hold?1:0)-morph)*0.08;
+
+  const heartbeat = 1 + Math.sin(now*0.004)*0.02*(1-morph);
+
+  ctx.fillStyle="rgba(255,180,240,0.95)";
+  ctx.globalCompositeOperation="lighter";
+
+  for(let i=0;i<particles.length;i++){
+
+    const p=particles[i];
+
+    let tx,ty;
+
+    if(morph<0.5){
+      const ht=heartTargets[i%HEART_COUNT];
+      tx=ht.x*heartbeat;
+      ty=ht.y*heartbeat;
+    }else{
+      const tt=textTargets[i];
+      tx=tt.x;
+      ty=tt.y;
+    }
+
+    const dx=tx-p.x;
+    const dy=ty-p.y;
+
+    const flow=(1-morph)*0.5;
+
+    p.angle+=0.01;
+    const flowX=Math.cos(p.angle)*flow;
+    const flowY=Math.sin(p.angle)*flow;
+
+    p.vx+=dx*0.07+flowX;
+    p.vy+=dy*0.07+flowY;
+
+    p.vx*=0.85;
+    p.vy*=0.85;
+
+    p.x+=p.vx;
+    p.y+=p.vy;
+
+    const size = morph>0.5 ? 3.2 : 2.4; // partículas más grandes en texto
+
+    ctx.beginPath();
+    ctx.arc(p.x,p.y,size,0,Math.PI*2);
+    ctx.fill();
+  }
+
+  ctx.globalCompositeOperation="source-over";
+  requestAnimationFrame(loop);
+}
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
